@@ -1,145 +1,128 @@
-# Pattern AI Avatar — drop-in for AgentCall
+# AgentCall Avatar — Pattern AI sunburst
 
-A custom avatar template for the [AgentCall](https://agentcall.dev) plugin's
-`bridge-visual.py` script. Replaces the stock `ui-templates/avatar/index.html`
-with a Pattern AI sunburst design — radial spokes that pulse together,
-state-driven colors, flat backgrounds (poor-network safe), and a two-line
-status block (state name + live transcript / current TTS sentence).
+Drop-in avatar template for the AgentCall plugin's `bridge-visual.py`.
+Replaces `ui-templates/avatar/index.html` with a Pattern AI sunburst design.
 
 ## Files
 
 ```
-exports/avatar/
-├── index.html             # the avatar page
-├── agentcall-audio.js     # AgentCallAudio helper (copied from the plugin)
-└── README.md              # this file
+.
+├── index.html             # the avatar (16 KB, no build step)
+├── agentcall-audio.js     # AgentCall audio helper (copied from the plugin)
+└── README.md
 ```
 
-## What it shows
+## How to install
 
-| State                  | Bars               | Background    | Primary text          | Sub-line                         |
-|------------------------|--------------------|---------------|-----------------------|----------------------------------|
-| listening              | white, slow pulse  | base dark     | "Listening"           | "Ready when you are"             |
-| hearing-input          | blue, faster pulse | faint blue    | "Listening to you"    | live partial transcript          |
-| thinking               | purple, mid pulse  | faint purple  | "Thinking"            | "Heard: …" (last final)          |
-| working                | orange, mid pulse  | faint orange  | "Working"             | (active task verb if any)        |
-| speaking               | green, **length** breath, ~20% expand, 1.05s | faint green | "Replying" | current TTS sentence       |
-| holding                | yellow + raised hand glyph | faint yellow | "On hold"     | "I'll come back to that"         |
-| interrupted            | red, frozen        | faint red     | "Interrupted"         | "Sorry, go ahead"                |
-| contextually_aware     | teal, slow pulse   | faint teal    | "Following up"        | "Listening for follow-up"        |
+### Option 1 — register as a new template (recommended)
 
-All non-speaking states animate **opacity only** — every spoke keeps the same
-length so the outer circle stays perfectly round (no random length mismatches).
-Only speaking pulses the height, anchored at the inner end so the center hole
-stays fixed and the outer edge breathes outward together.
-
-## How the bridge loads it
-
-`bridge-visual.py` builds the avatar URL by reading `--ui-port` (or
-`--webpage-url`) and appending two query params:
-
-- `ws=<websocket-url>` — bridge events feed
-- `name=<bot-name>` — bot display name (this template ignores it; the original used it)
-
-```bash
-# 1. Serve the avatar dir on a local port
-cd exports/avatar
-python3 -m http.server 3002 &
-
-# 2. Tell bridge-visual.py to use it as the bot's video feed
-bridge-visual.py "https://meet.google.com/abc" --name "Claude" \
-  --ui-port 3002 \
-  --output /tmp/meeting-events.jsonl
-```
-
-The bridge tunnels port 3002 to FirstCall's headless browser, which loads
-`index.html?ws=…` and connects directly to the call's WebSocket.
-
-## Hooks the avatar listens for
-
-The WebSocket emits the same events `bridge.py` writes to stdout. The avatar
-reacts to:
-
-| Event                    | Effect                                                         |
-|--------------------------|----------------------------------------------------------------|
-| `transcript.partial`     | sets state → `hearing-input`, sub-line = the partial           |
-| `transcript.final`       | sets state → `thinking`, sub-line = "Heard: …"                 |
-| `voice.state`            | sets the named state (overrides above when the bridge knows)   |
-| `tts.text` / `voice.text`| captures sentence for sub-line during speaking                 |
-| `tts.audio.*`            | passed to `AgentCallAudio` for playback (drives speaking state)|
-| `tts.interrupted`        | sets state → `interrupted`, then back to listening after 1.2s  |
-
-When TTS audio is playing, the avatar enters `speaking` automatically (via
-`AgentCallAudio.onStateChange`). When playback ends, it returns to
-`listening`. Manual `voice.state` events from the bridge override these
-defaults — the bridge wins.
-
-## Customization knobs (in the JS at the top of index.html)
-
-| Constant              | Default | What it controls                                        |
-|-----------------------|---------|---------------------------------------------------------|
-| `BAR_COUNT`           | 16      | Number of spokes around the circle                      |
-| `RADIUS`              | 36 px   | Inner radius (size of the central empty circle)         |
-| `.bar { height }`     | 60 px   | Spoke length                                            |
-| `.bar { width }`      | 10 px   | Spoke thickness                                         |
-| `--pulse-period`      | varies  | Pulse duration per state (set in CSS per `[data-state]`)|
-| `speaking-breath` 50% | 72 px   | Peak height during speaking pulse (~20% expansion)      |
-| `--listening`, etc.   | colors  | State accent colors (set as CSS variables on `:root`)   |
-
-## Integrating into the AgentCall skill
-
-This avatar is fully compatible with the existing `bridge-visual.py` — there
-is no plugin-side code change required. Two ways to ship it:
-
-### Option A — replace the stock avatar template
-
-Copy these two files into the plugin directory:
-
-```bash
-cp exports/avatar/index.html ~/.claude/plugins/join-meeting-agentcall/ui-templates/avatar/index.html
-# agentcall-audio.js is already in the parent dir; no copy needed
-```
-
-Then `bridge-visual.py … --template avatar` loads the new design directly.
-
-### Option B — register as a new template (recommended)
-
-Keep the stock `avatar` template intact and add this as a new template name
-(`pattern`):
+Keeps the stock `avatar` template intact; users opt into `pattern`:
 
 ```bash
 mkdir -p ~/.claude/plugins/join-meeting-agentcall/ui-templates/pattern
-cp exports/avatar/index.html       ~/.claude/plugins/join-meeting-agentcall/ui-templates/pattern/index.html
-# agentcall-audio.js already exists one level up — relative reference works.
+cp index.html ~/.claude/plugins/join-meeting-agentcall/ui-templates/pattern/index.html
+# agentcall-audio.js is already at ui-templates/ (no copy needed)
 ```
 
-Then teach the bridge to recognize `--template pattern` (one-line addition to
-the template enum in `bridge-visual.py`). Existing users keep the stock
-avatar; new users (or `/welcome`) opt into `pattern`.
-
-### Option C — load it from a public URL
-
-For zero install, host `index.html` + `agentcall-audio.js` anywhere
-(GitHub Pages, Vercel, S3) and pass:
+Then add `"pattern"` to the `--template` choices in `bridge-visual.py`.
+Use it:
 
 ```bash
-bridge-visual.py "<meet-url>" --webpage-url "https://your-host.com/avatar/index.html"
+bridge-visual.py "<meet-url>" --name "Claude" --template pattern
 ```
 
-The bridge will append `?ws=…&name=…` and FirstCall will load it directly,
-no tunnel needed.
+### Option 2 — replace the stock avatar
 
-## Why this design
+```bash
+cp index.html ~/.claude/plugins/join-meeting-agentcall/ui-templates/avatar/index.html
+```
 
-- **Pattern AI brand alignment** — sunburst silhouette matches the company logo.
-- **Fast at small tile size** — bars are large and high-contrast; survives
-  Google Meet's tile downscale.
-- **Synchronized pulse** — every spoke moves together; the outer circle stays
-  perfectly round (no randomness).
-- **Flat state backgrounds** — no gradients, so poor-network compression
-  doesn't pixelate.
-- **Two-line status** — primary line is the named state; secondary line
-  shows live context (partial transcript / last final / current TTS sentence)
-  so participants always know what the bot heard.
-- **Lightweight** — pure HTML/CSS/JS, ~400 lines, ~20 KB. Animation runs on
-  the GPU compositor; polling is negligible. No build step, no framework.
+`bridge-visual.py … --template avatar` now uses this design.
+
+### Option 3 — host as a public URL
+
+```bash
+# Already live at:
+bridge-visual.py "<meet-url>" --webpage-url \
+  https://anandpattern.github.io/agentcall-pattern-avatar/
+```
+
+No tunnel, no local server. The bridge appends `?ws=…&name=…` and FirstCall
+loads it directly.
+
+## States
+
+| State                | Color  | Animation                   | Primary text              | Sub-line                       |
+|----------------------|--------|-----------------------------|---------------------------|---------------------------------|
+| listening            | white  | slow opacity pulse (2.4s)   | "Listening"               | —                              |
+| hearing-input        | blue   | faster opacity pulse (1.2s) | "Listening"               | —                              |
+| thinking             | purple | opacity pulse + ring spin   | "Thinking"                | —                              |
+| working              | orange | opacity pulse (1s)          | "Working"                 | active task with icon          |
+| speaking             | green  | length breath, ~20% expand  | "Replying"                | —                              |
+| holding              | yellow | opacity pulse (1.4s)        | "✋ Can I add something?" | —                              |
+| interrupted          | amber  | frozen                      | "Interrupted"             | —                              |
+| contextually_aware   | teal   | slow pulse                  | "Following up"            | —                              |
+
+All non-speaking states animate **opacity only** — every spoke keeps the same
+length so the outer circle stays perfectly round. Only speaking pulses the
+height, anchored at the inner end so the center hole stays fixed.
+
+## Working sub-line — agent-driven
+
+The sub-line under "Working" is the only place text is dynamic. The agent
+can push the active task at any time via a custom event the bridge
+re-broadcasts to the avatar's WebSocket:
+
+```json
+{ "event": "agent.activity", "text": "🔎 Researching dynamic UI patterns" }
+```
+
+Recommended verbs (with icons) so they read at a glance:
+
+| Verb                     | Icon |
+|--------------------------|------|
+| Researching              | 🔎   |
+| Preparing presentation   | 📊   |
+| Web search               | 🌐   |
+| Reading the codebase     | 📂   |
+| Drafting reply           | ✍️   |
+| Querying database        | 🗄️   |
+
+The bridge clears the sub-line on every state change other than working.
+
+## Bridge events the avatar listens for
+
+The avatar's WS connection (same URL as `bridge.py`'s WS) reacts to:
+
+| Event                  | Effect                                                         |
+|------------------------|----------------------------------------------------------------|
+| `transcript.partial`   | state → `hearing-input`                                         |
+| `transcript.final`     | state → `thinking`                                              |
+| `voice.state`          | named state (overrides above when the bridge knows)            |
+| `tts.audio.*`          | passed to `AgentCallAudio` — drives speaking/listening state    |
+| `tts.interrupted`      | state → `interrupted`, then back to `listening` after 1.2s     |
+| `agent.activity`       | sets the working sub-line (custom; see above)                  |
+
+## Customization knobs (top of the script)
+
+| Constant            | Default | What it controls                                       |
+|---------------------|---------|--------------------------------------------------------|
+| `BAR_COUNT`         | 16      | Number of spokes around the circle                     |
+| `RADIUS`            | 36 px   | Inner radius (size of the central empty circle)        |
+| `.bar { height }`   | 60 px   | Spoke length                                           |
+| `.bar { width }`    | 10 px   | Spoke thickness                                        |
+| `--pulse-period`    | varies  | Pulse duration per state (CSS per `[data-state]`)      |
+| Speaking peak       | 72 px   | Max height during speaking pulse (~20% expansion)      |
+| `--listening`, etc. | colors  | State accent colors (CSS variables on `:root`)         |
+
+## Performance
+
+- Pure HTML/CSS/JS, ~16 KB. No framework, no build step.
+- Animation runs on the GPU compositor (`opacity`, `transform`, with
+  `will-change: opacity, height` and `contain: layout style paint`).
+- Single external request: `agentcall-audio.js` (already in the plugin).
+- No polling, no heavy DOM updates. Every state change is one class swap.
+
+## License
+
+MIT — copy, ship, modify freely.
