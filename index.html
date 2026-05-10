@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AgentCall Avatar — Pattern Sunburst</title>
+<style>
+  /* =========================================================================
+     AgentCall Avatar — Pattern AI sunburst design
+     Drop-in replacement for ui-templates/avatar/index.html.
+     Loaded by bridge-visual.py with ?ws=<websocket-url>&name=<bot-name>.
+     ========================================================================= */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0e1a;
+    --text: #e6eaf2;
+    --text-dim: #8b95ad;
+    --text-soft: #5a6480;
+    --listening: #f5f7fb;
+    --hearing: #5b8def;
+    --thinking: #c792ea;
+    --working: #ff8a4c;
+    --speaking: #5bd1a3;
+    --interrupted: #d4a85e;  /* warm amber, less alarming than red */
+    --aware: #14b8a6;
+    --holding: #f5b73d;
+    --connecting: #8b95ad;
+  }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background 0.6s ease;
+  }
+  /* Flat state-tinted backgrounds — no gradient (poor-network safe) */
+  body.s-listening          { background: #0a0e1a; }
+  body.s-hearing-input,
+  body.s-actively_listening { background: #0d1626; }
+  body.s-thinking           { background: #150f24; }
+  body.s-working            { background: #1d130c; }
+  body.s-speaking           { background: #0d1f17; }
+  body.s-holding            { background: #1c160a; }
+  body.s-interrupted        { background: #1c1410; }
+  body.s-contextually_aware { background: #0d1c1a; }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    position: relative;
+  }
+  .stage {
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+
+  /* Radial visualizer — Pattern AI sunburst */
+  .radial {
+    position: relative;
+    width: 320px;
+    height: 320px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--listening);
+    transition: color 0.5s ease;
+  }
+  .radial[data-state="hearing-input"]      { color: var(--hearing); }
+  .radial[data-state="actively_listening"] { color: var(--hearing); }
+  .radial[data-state="thinking"]   { color: var(--thinking); }
+  .radial[data-state="working"]    { color: var(--working); }
+  .radial[data-state="speaking"]   { color: var(--speaking); }
+  .radial[data-state="interrupted"]{ color: var(--interrupted); }
+  .radial[data-state="contextually_aware"] { color: var(--aware); }
+  .radial[data-state="holding"]    { color: var(--holding); }
+  .radial[data-state="connecting"], .radial[data-state="initializing"] { color: var(--connecting); }
+
+  .radial-inner { position: relative; width: 280px; height: 280px; }
+
+  /* Spokes — equal length, all pulse together */
+  .bar {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 10px;
+    height: 60px;
+    border-radius: 3px;
+    background: currentColor;
+    opacity: 0.4;
+    transform-origin: center bottom;
+    transition: opacity 0.18s ease, background 0.3s ease;
+    animation: spoke-pulse var(--pulse-period, 1.8s) ease-in-out infinite;
+  }
+  /* Default opacity-only pulse — every line keeps full length, outer circle stays round */
+  @keyframes spoke-pulse {
+    0%, 100% { opacity: var(--bar-base, 0.4); }
+    50%      { opacity: var(--bar-peak, 1); }
+  }
+  /* Speaking — soothing length breath, ~20% expand, anchored at inner end */
+  @keyframes speaking-breath {
+    0%, 100% { height: 60px; opacity: 0.9; }
+    50%      { height: 72px; opacity: 1;   }
+  }
+  .radial[data-state="speaking"] .bar {
+    animation: speaking-breath 1.05s ease-in-out infinite;
+  }
+
+  /* Per-state pulse rhythm */
+  .radial[data-state="listening"]    .bar { --bar-base: 0.55; --bar-peak: 0.95; --pulse-period: 2.4s; }
+  .radial[data-state="hearing-input"] .bar { --bar-base: 0.5; --bar-peak: 1; --pulse-period: 1.2s; }
+  .radial[data-state="thinking"] .bar { --bar-base: 0.4; --bar-peak: 0.85; --pulse-period: 1.4s; }
+  .radial[data-state="working"]  .bar { --bar-base: 0.45; --bar-peak: 0.9;  --pulse-period: 1s; }
+
+  /* Thinking: spin the whole inner ring so the rotation reads clearly
+     during the brief window between transcript.final and TTS start. */
+  .radial[data-state="thinking"] .radial-inner {
+    animation: radial-spin 1.6s linear infinite;
+  }
+  @keyframes radial-spin { to { transform: rotate(360deg); } }
+
+  /* Raised-hand glyph is embedded in the activity text for holding;
+     no separate center overlay. */
+
+  /* Status text */
+  .status-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    z-index: 1;
+  }
+  .activity {
+    font-size: 42px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--text);
+    min-height: 50px;
+    transition: color 0.5s ease;
+    line-height: 1.25;
+  }
+  .sub-activity {
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--text-dim);
+    line-height: 1.4;
+    max-width: 640px;
+    min-height: 30px;
+    transition: color 0.4s ease, opacity 0.4s ease;
+    opacity: 0.85;
+  }
+  .sub-activity:empty { opacity: 0; }
+  body.s-listening    .activity { color: var(--listening); }
+  body.s-hearing-input .activity { color: var(--hearing); }
+  body.s-thinking     .activity { color: var(--thinking); }
+  body.s-working      .activity { color: var(--working); }
+  body.s-speaking     .activity { color: var(--speaking); }
+  body.s-interrupted  .activity { color: var(--interrupted); }
+  body.s-contextually_aware .activity { color: var(--aware); }
+  body.s-holding      .activity { color: var(--holding); }
+</style>
+</head>
+<body class="s-listening">
+  <div class="stage">
+    <div class="radial" id="radial" data-state="listening">
+      <div class="radial-inner" id="radial-inner"></div>
+    </div>
+    <div class="status-block">
+      <div class="activity" id="activity"></div>
+      <div class="sub-activity" id="sub-activity"></div>
+    </div>
+  </div>
+
+<script src="agentcall-audio.js"></script>
+<script>
+// =============================================================
+// AgentCall Avatar — Pattern AI sunburst.
+// Connects to the bridge's WebSocket (?ws=… query param) for live
+// voice.state events, transcript events, and tts.audio chunks.
+// =============================================================
+
+const BAR_COUNT = 16;
+const RADIUS = 36;
+
+// Primary status line. Holding embeds the raised-hand emoji in the text
+// itself (no separate hand glyph in the center of the avatar).
+const ACTIVITY_TEXT = {
+  "listening":          "Listening",
+  "actively_listening": "Listening",
+  "hearing-input":      "Listening",
+  "thinking":           "Thinking",
+  "working":            "Working",
+  "waiting_to_speak":   "Ready to speak",
+  "speaking":           "Replying",
+  "holding":            "✋ Can I add something?",
+  "contextually_aware": "Following up",
+  "interrupted":        "Interrupted",
+  "connecting":         "Joining the call",
+  "initializing":       "Setting up",
+};
+// Sub-line is empty for every state EXCEPT working. Working surfaces the
+// active task (e.g. "🔎 Researching", "📊 Preparing presentation",
+// "🌐 Web search") via state.tasks — pollState fills this in.
+
+// Build spokes
+const inner = document.getElementById("radial-inner");
+const radial = document.getElementById("radial");
+const activityEl = document.getElementById("activity");
+const subActivityEl = document.getElementById("sub-activity");
+const bars = [];
+for (let i = 0; i < BAR_COUNT; i++) {
+  const angleDeg = (i / BAR_COUNT) * 360 - 90;
+  const angleRad = angleDeg * Math.PI / 180;
+  const cx = Math.cos(angleRad) * RADIUS;
+  const cy = Math.sin(angleRad) * RADIUS;
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  bar.style.left = "50%";
+  bar.style.top  = "50%";
+  bar.style.setProperty("--cx", cx + "px");
+  bar.style.setProperty("--cy", cy + "px");
+  bar.style.setProperty("--rot", (angleDeg + 90) + "deg");
+  bar.style.transform = `translate(-50%, -100%) translate(var(--cx), var(--cy)) rotate(var(--rot))`;
+  bar.style.transformOrigin = "50% 100%";
+  inner.appendChild(bar);
+  bars.push(bar);
+}
+
+let currentState = "listening";
+let lastPartial = "";
+let lastFinal = "";
+let lastTtsCaption = "";
+
+function truncate(s, n) {
+  if (!s) return "";
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+function setState(state) {
+  if (!(state in ACTIVITY_TEXT)) state = "listening";
+  currentState = state;
+  radial.dataset.state = state;
+  document.body.className = "s-" + state;
+  activityEl.textContent = ACTIVITY_TEXT[state] || "";
+  // Only the working state shows a sub-line — populated from state.tasks
+  // by an external poller or pushed via WS. Cleared on every other state.
+  if (state !== "working") subActivityEl.textContent = "";
+}
+
+// FirstCall mic auto-start (required for screenshare audio capture)
+window.addEventListener("load", async () => {
+  try { await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {}
+});
+
+// Audio playback (handles tts.audio chunks streamed from the bridge)
+const audioPlayer = new AgentCallAudio({
+  onStateChange: (playing) => {
+    if (playing) setState("speaking");
+    else setState("listening");
+  },
+  onInterrupted: (info) => {
+    setState("interrupted");
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "tts.interrupted", ...info }));
+    }
+    setTimeout(() => setState("listening"), 1200);
+  }
+});
+
+// WebSocket — connect to bridge for live events
+const params = new URLSearchParams(window.location.search);
+const wsURL = params.get("ws");
+let ws = null;
+
+if (wsURL) {
+  setState("connecting");
+  ws = new WebSocket(wsURL);
+  ws.onopen = () => setState("listening");
+  ws.onmessage = (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    const eventType = msg.event || msg.type;
+    if (eventType === "transcript.partial") {
+      lastPartial = msg.text || "";
+      if (!audioPlayer.isPlaying()) setState("hearing-input");
+    }
+    if (eventType === "transcript.final") {
+      lastFinal = msg.text || "";
+      lastPartial = "";
+      if (!audioPlayer.isPlaying()) setState("thinking");
+    }
+    if ((eventType === "tts.text" || eventType === "voice.text") && msg.text) {
+      lastTtsCaption = msg.text;
+      if (currentState === "speaking") setState("speaking");
+    }
+    if (eventType === "voice.state" && msg.state) {
+      if (msg.state === "listening" && audioPlayer.isPlaying()) return;
+      setState(msg.state);
+    }
+    audioPlayer.handleEvent(msg);
+  };
+  ws.onclose = () => setState("listening");
+} else {
+  // Preview cycle when there is no WS connection.
+  const STATES = ["listening", "hearing-input", "thinking", "working", "speaking", "holding", "contextually_aware", "interrupted"];
+  const HOLDS  = { "listening": 2500, "hearing-input": 2000, "thinking": 2500, "working": 3000, "speaking": 3000, "holding": 2500, "contextually_aware": 2500, "interrupted": 1000 };
+  let i = 0;
+  (function cycle() {
+    setState(STATES[i % STATES.length]);
+    setTimeout(cycle, HOLDS[STATES[i % STATES.length]] || 2500);
+    i++;
+  })();
+}
+
+setState("listening");
+</script>
+</body>
+</html>
